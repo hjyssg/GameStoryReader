@@ -11,16 +11,29 @@ BACKENDS = Path.home() / ".lmstudio/extensions/backends"
 APP = "二游剧情阅读器"
 
 
-def read():
+def read_all():
     try:
         data = json.loads(CONFIG.read_text(encoding="utf-8-sig"))
-        return {key: str(data.get(key) or "") for key in ("server", "model")}
+        return {key: str(data.get(key) or "") for key in ("server", "model", "ocr", "rec_dir")}
     except (OSError, ValueError, AttributeError):
-        return {"server": "", "model": ""}
+        return {"server": "", "model": "", "ocr": "", "rec_dir": ""}
 
 
-def save(model, server):
-    data = {"model": model, "server": server}
+def read():
+    data = read_all()
+    return {k: data[k] for k in ("server", "model")}
+
+
+def ocr_config():
+    data = read_all()
+    return data["ocr"] or "windows", data["rec_dir"]
+
+
+def save(model, server, ocr=None, rec_dir=None):
+    data = read_all()
+    data.update(model=model, server=server)
+    if ocr is not None:
+        data.update(ocr=ocr, rec_dir=rec_dir or "")
     tmp = CONFIG.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf8")
     tmp.replace(CONFIG)

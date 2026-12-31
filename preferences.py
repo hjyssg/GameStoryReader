@@ -1,12 +1,14 @@
 """Engine details and optional local model selection."""
 import tkinter as tk
-from tkinter import filedialog, messagebox
+from tkinter import filedialog, messagebox, ttk
+from importlib.util import find_spec
+import paddle_rec
 from pathlib import Path
 
 import settings
 
 
-def show(parent, game, profile, runtime):
+def show(parent, game, profile, runtime, ocr_status):
     existing = parent.children.get("preferences")
     if existing:
         existing.lift()
@@ -17,7 +19,7 @@ def show(parent, game, profile, runtime):
     bg, panel, white, accent = "#101925", "#1a293c", "#f4f7fb", "#83e3c2"
     window.configure(bg=bg, padx=20, pady=16)
     window.resizable(False, False)
-    cfg = settings.read()
+    cfg = settings.read_all()
     fields = {}
 
     def line(text, color=white, size=10, bold=False):
@@ -39,7 +41,10 @@ def show(parent, game, profile, runtime):
         entry.xview_moveto(1)
 
         def browse():
-            path = filedialog.askopenfilename(parent=window, title=title, filetypes=[(title, pattern)])
+            if not pattern:
+                path = filedialog.askdirectory(parent=window, title=title)
+            else:
+                path = filedialog.askopenfilename(parent=window, title=title, filetypes=[(title, pattern)])
             if path:
                 value.set(path)
                 entry.xview_moveto(1)
@@ -48,8 +53,26 @@ def show(parent, game, profile, runtime):
                   relief="flat", padx=10).pack(side="right", padx=(6, 0))
 
     line("字幕识别", accent, 12, True)
-    line("Windows 自带 OCR  ·  简体中文", white, 11, True)
-    line("Windows.Media.Ocr.OcrEngine   /   zh-Hans-CN", "#adc1d6")
+    line("", white, 10, True).config(textvariable=ocr_status)
+    options = paddle_rec.ENGINES
+    engine = ttk.Combobox(window, values=list(options.values()), state="readonly",
+                          font=("Microsoft YaHei UI", 10))
+    engine.set(options.get(cfg["ocr"], options["windows"]))
+    engine.pack(fill="x", pady=4)
+    hint = line("", "#adc1d6", 9)
+    field("rec_dir", "PP-OCR 模型目录（留空查找 BetterGI）", None)
+
+    def version():
+        return list(options)[engine.current()]
+
+    def describe(event=None):
+        if version() == "windows":
+            hint.config(text="Windows.Media.Ocr.OcrEngine · 简体中文")
+        else:
+            hint.config(text="ONNX Runtime · CPU 双线程 · 仅识别字幕行")
+
+    engine.bind("<<ComboboxSelected>>", describe)
+    describe()
     line(f"{game}  ·  仅窗口下方  ·  采样间隔 {profile['intervalMs']} ms")
     tk.Frame(window, height=1, bg="#314359").pack(fill="x", pady=12)
     line("大白话改写", accent, 12, True)
@@ -68,7 +91,13 @@ def show(parent, game, profile, runtime):
             messagebox.showerror("推理程序无效", "请选择 llama-server.exe。", parent=window)
             return
         try:
-            settings.save(model, server)
+            folder = fields["rec_dir"].get().strip().strip('"')
+            if version() != "windows":
+                if any(find_spec(m) is None for m in ("numpy", "PIL", "onnxruntime", "yaml")):
+                    messagebox.showerror("缺少依赖", "请先安装 requirements-ocr.txt 中的依赖。", parent=window)
+                    return
+                paddle_rec.resolve(version(), folder)
+            settings.save(model, server, version(), folder)
         except OSError as exc:
             messagebox.showerror("无法保存", str(exc), parent=window)
             return

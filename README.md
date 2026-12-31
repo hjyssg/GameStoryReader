@@ -6,7 +6,7 @@
 
 ## 三步开始记录
 
-1. 准备 Windows 10/11、Windows PowerShell 5.1 和带 Tkinter 的 Python 3.10 或更新版本。安装 Python 时将它加入 PATH，确保可以运行 `pythonw.exe`。Python 部分只用标准库。
+1. 准备 Windows 10/11、Windows PowerShell 5.1 和带 Tkinter 的 Python 3.10 或更新版本。安装 Python 时将它加入 PATH，确保可以运行 `pythonw.exe`。默认模式的 Python 部分只用标准库。
 2. 确认系统装有简体中文 OCR 语言功能。下载仓库并解压到可写目录，打开游戏，再双击 **Start.cmd**。
 3. 切回游戏，进入有角色名的对话。面板会更新原文和识别次数。点击 **记录目录**，在资源管理器中查看本次日志。
 
@@ -24,7 +24,7 @@
 
 ## OCR 用了什么？
 
-**Windows 自带的简体中文 OCR**，通过 WinRT 的 `Windows.Media.Ocr.OcrEngine` 调用，语言为 `zh-Hans-CN`。OCR 负责把像素转成文字，本地语言模型只接收识别后的文本。
+默认使用 **Windows 自带的简体中文 OCR**，通过 WinRT 的 `Windows.Media.Ocr.OcrEngine` 调用，语言为 `zh-Hans-CN`。OCR 负责把像素转成文字，本地语言模型只接收识别后的文本。
 
 1. **定位和裁剪** · `capture.ps1` 内嵌 C#，用 Win32 核对前台窗口及客户区坐标，再用 `Graphics.CopyFromScreen` 读取屏幕下方的一条区域。程序不读取游戏内存，不模拟按键。
 2. **分离人名和正文** · 对金色人名和白色台词分别做颜色过滤和二值化。默认要求出现人名，减少血条、技能栏等界面文字混入。
@@ -38,6 +38,29 @@
 ```
 
 如果没有简体中文识别器，请先在 Windows 语言设置里安装简体中文的 OCR 功能。
+
+## 切换 OCR 引擎
+
+在 **设置 → 字幕识别** 里选择引擎，点击 **保存设置**。主窗口显示实际运行的引擎。切换会短暂重启采集，日志继续写入同一文件。建议趁对白暂停时操作。
+
+| 引擎 | 适用场景 |
+| --- | --- |
+| Windows 自带 OCR | 默认。启动快，适合快速跳过对白 |
+| PP-OCRv4 Mobile | 较小的识别模型 |
+| PP-OCRv5 Mobile | 可选中文识别模型 |
+| PP-OCRv6 Small | 可选中文识别模型，建议对照常见错字实测 |
+
+启用 PP-OCR 之前，请用运行阅读器的 Python 安装依赖。
+
+~~~powershell
+python -m pip install -r requirements-ocr.txt
+~~~
+
+阅读器只读取本机模型。默认查找 Windows Program Files 下的 `BetterGI/Assets/Model/PaddleOCR/Rec`。如果安装在其他位置，在设置里选择 Rec 文件夹，或选择包含相匹配的 `slim.onnx` 和 `inference.yml` 的单个中文识别模型目录。请使用可信来源的模型。仓库不包含 BetterGI 程序、模型或字典。
+
+识别流程参考 [BetterGI 的无检测器模式](https://github.com/babalae/better-genshin-impact/blob/main/BetterGenshinImpact/Core/Recognition/OCR/Paddle/PaddleOcrService.cs) 和 [行识别实现](https://github.com/babalae/better-genshin-impact/blob/main/BetterGenshinImpact/Core/Recognition/OCR/Paddle/Rec.cs)。本项目用 Python 独立实现，直接通过 ONNX Runtime 的 CPU 后端推理。字幕位置已知，按水平投影切行、缩放至 48 像素高，最后用 CTC 贪心解码合并重复字符。没有加载额外的检测或方向分类模型。
+
+PP-OCR 推理比系统 OCR 更耗 CPU，快速跳剧情时可能漏句。引擎加载失败会尝试回退到 Windows OCR，面板标出“备用”。没有安装中文 OCR 的系统需先补齐语言功能才能回退。大白话模型与识别引擎分别设置。
 
 ## 可选功能 · 翻译成大白话
 

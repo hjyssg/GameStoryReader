@@ -1,3 +1,4 @@
+import paddle_rec
 import settings
 import os, json, time, queue, threading, subprocess, re, msvcrt, traceback, datetime, difflib
 from pathlib import Path
@@ -112,12 +113,66 @@ def same(a, b):
     n = min(len(a), len(b))
     return n >= 6 and difflib.SequenceMatcher(None, a[:n], b[:n], autojunk=False).ratio() >= 0.8
 
-def reader(proc):
+def unpack(rec, band):
+    w, h, bits = band.split(",", 2)
+    return rec.unpack(bits, int(w), int(h))
+
+
+def reader():
+    """Reconfigure only capture and OCR, preserving the log and language model."""
+    fallback = None
     try:
-        for line in proc.stdout:
-            events.put(line.rstrip())
+        while not done.is_set():
+            requested = settings.ocr_config()
+            version, folder = requested
+            rec = None
+            if fallback != requested:
+                fallback = None
+            if version != "windows" and not fallback:
+                try:
+                    rec = paddle_rec.Recognizer(version, folder)
+                except Exception:
+                    log("错误", traceback.format_exc())
+                    fallback = requested
+            active = version if rec else "windows"
+            cmd = ["powershell.exe", "-NoProfile", "-Command",
+                   r"& ([scriptblock]::Create((Get-Content -Raw .\capture.ps1)))"]
+            env = dict(os.environ, GSR_REC="1" if rec else "0")
+            with open(str(prefix) + "_识别错误.log", "a") as err, subprocess.Popen(
+                    cmd, stdout=subprocess.PIPE, stderr=err, encoding="utf-8", errors="replace",
+                    env=env, creationflags=subprocess.CREATE_NO_WINDOW) as proc:
+                speaker = ""
+                try:
+                    for line in proc.stdout:
+                        if done.is_set():
+                            return
+                        line = line.rstrip()
+                        if line.startswith("S|"):
+                            if settings.ocr_config() != requested:
+                                break
+                            events.put(line + "|" + active + "|" + str(int(bool(fallback))))
+                        elif rec and line.startswith("D|"):
+                            _, name, body = line.split("|", 2)
+                            try:
+                                if name:
+                                    speaker = unpack(rec, name)
+                                events.put("D|" + speaker.replace("|", "") + "|" + unpack(rec, body))
+                            except Exception:
+                                log("错误", traceback.format_exc())
+                                fallback = requested
+                                break
+                        else:
+                            events.put(line)
+                    else:
+                        return
+                finally:
+                    if proc.poll() is None:
+                        proc.terminate()
+    except Exception:
+        log("错误", traceback.format_exc())
     finally:
-        events.put('END')
+        events.put("END")
+
 
 def run():
     lock = open('v2.lock', 'a+b')
@@ -128,10 +183,10 @@ def run():
     stop.unlink(missing_ok=True)
     if not settings.read()['model']:
         off.touch()
-    proc = subprocess.Popen(['powershell.exe', '-NoProfile', '-Command', '& ([scriptblock]::Create((Get-Content -Raw .\\capture.ps1)))'], stdout=subprocess.PIPE, stderr=open(str(prefix) + '_识别错误.log', 'a'), encoding='utf-8', errors='replace', creationflags=subprocess.CREATE_NO_WINDOW)
     th = threading.Thread(target=worker, daemon=True)
     th.start()
-    threading.Thread(target=reader, args=(proc,), daemon=True).start()
+    capture = threading.Thread(target=reader, daemon=True)
+    capture.start()
     pending = None
     previous = None
     context = ''
@@ -171,8 +226,8 @@ def run():
             if line == 'END':
                 break
             if line.startswith('S|'):
-                _, mask, frames, calls, names = line.split('|')
-                obj = dict(game=game, prefix=str(prefix), mask=int(mask), frames=int(frames), calls=int(calls), names=int(names), model=model, model_file=current_model, count=count)
+                _, mask, frames, calls, names, ocr, fallback = line.split('|')
+                obj = dict(ocr=ocr, ocr_fallback=fallback=="1", game=game, prefix=str(prefix), mask=int(mask), frames=int(frames), calls=int(calls), names=int(names), model=model, model_file=current_model, count=count)
                 tmp = Path('state.tmp')
                 tmp.write_text(json.dumps(obj), encoding='utf8')
                 try:
@@ -201,8 +256,7 @@ def run():
     finally:
         flush()
         done.set()
-        if proc.poll() is None:
-            proc.terminate()
+        capture.join(5)
         th.join(14)
         stop.touch()
 if __name__ == '__main__':

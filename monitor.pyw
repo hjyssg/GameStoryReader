@@ -1,3 +1,4 @@
+import paddle_rec
 import settings, preferences
 import json, subprocess
 from tkinter import messagebox
@@ -29,15 +30,18 @@ root.minsize(320, 380)
 def label(s, size=10, color=white, bold=False):
     a = tk.Label(root, text=s, bg=bg, fg=color, font=('Microsoft YaHei UI', size, 'bold' if bold else 'normal'), anchor='w')
     return a
+ocr_status = tk.StringVar(value=game + "  /  等待识别引擎")
 runtime = tk.StringVar(value='等待记录进程')
 head = tk.Frame(root, bg=bg)
 head.pack(fill='x', padx=16, pady=(14, 3))
 tk.Label(head, text=settings.APP, bg=bg, fg=white, font=('Microsoft YaHei UI', 14, 'bold')).pack(side='left')
 
 def show_settings():
-    preferences.show(root, game, cfg['games'][game], runtime)
+    preferences.show(root, game, cfg['games'][game], runtime, ocr_status)
 tk.Button(head, text='设置', bg='#24374b', fg=white, relief='flat', cursor='hand2', padx=12, command=show_settings).pack(side='right')
-label(game + '   /   Windows 自带 OCR  ·  简体中文', 9, muted).pack(fill='x', padx=16, pady=(0, 6))
+engine_line = label('', 9, muted)
+engine_line.config(textvariable=ocr_status)
+engine_line.pack(fill='x', padx=16, pady=(0, 6))
 state = label('', 11, green, True)
 state.pack(fill='x', padx=16)
 info = label('', 9, muted)
@@ -117,6 +121,13 @@ def refresh():
         else:
             msg, col = ('正在记录下方字幕', green)
         state.config(text='●  ' + msg, fg=col)
+        active = d.get("ocr", "windows")
+        notice = "（备用）" if d.get("ocr_fallback") else ""
+        if time.time() - now > 5 or Path('stop.flag').exists():
+            notice = "（已停止）"
+        elif active != settings.ocr_config()[0] and not notice:
+            notice = "（切换中）"
+        ocr_status.set(game + "  /  " + paddle_rec.ENGINES.get(active, active) + notice)
         loaded = d.get('model_file', '')
         runtime.set('未运行' if time.time() - now > 5 or Path('stop.flag').exists() else d['model'] + ('  ·  ' + loaded if loaded else ''))
         enabled.set(not off.exists() and bool(settings.read()['model']))

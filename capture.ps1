@@ -27,6 +27,14 @@ public class Subs {
  b=new Bitmap(w,t,PixelFormat.Format32bppRgb);g=Graphics.FromImage(b);
  raw=new byte[w*t*4];Name=new byte[NW*NH*4];Body=new byte[W*H*4];Reset();
  }
+ // Pack binary bands for the optional Python recognizer without writing screenshots.
+ public static string Pack(byte[] band){
+  byte[] packed=new byte[(band.Length+31)/32];
+  for(int i=0;i<band.Length;i+=4){
+   if(band[i]!=0)packed[i>>5]|=(byte)(128>>((i>>2)&7));
+  }
+  return Convert.ToBase64String(packed);
+ }
  public static void Reset(){oldN=oldB=null;}
  public static int Read(IntPtr h,int test){
  SetThreadDpiAwarenessContext((IntPtr)(-4));
@@ -73,11 +81,14 @@ public class Subs {
  }
 }
 "@
+$external=$env:GSR_REC -eq '1'
+if(!$external){
 $null=[Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime]
 $null=[Windows.Graphics.Imaging.SoftwareBitmap,Windows.Foundation,ContentType=WindowsRuntime]
 $engine=[Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language,Windows.Foundation,ContentType=WindowsRuntime]::new('zh-Hans-CN'))
 if(!$engine){throw '请先安装 Windows 简体中文 OCR 语言功能 (zh-Hans-CN)'}
 $await=([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {$_.Name -eq 'AsTask' -and $_.IsGenericMethod -and $_.GetParameters().Count -eq 1})[0].MakeGenericMethod([Windows.Media.Ocr.OcrResult])
+}
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 $cfg=Get-Content games.json -Raw -Encoding UTF8 | ConvertFrom-Json
 $c=$cfg.games.($cfg.active)
@@ -86,6 +97,7 @@ $c=$cfg.games.($cfg.active)
 [Subs]::R=$c.gold[0];[Subs]::G=$c.gold[1];[Subs]::B=$c.gold[2]
 [Subs]::Ratio=$c.changeRatio;[Subs]::Required=$c.requireName
 function Read-TextBand([byte[]]$bytes,[int]$w,[int]$t){
+ if($external){return "$w,$t,$([Subs]::Pack($bytes))"}
  $buf=[System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions]::AsBuffer($bytes)
  $bmp=[Windows.Graphics.Imaging.SoftwareBitmap]::CreateCopyFromBuffer($buf,[Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8,$w,$t)
  try{$res=$await.Invoke($null,@($engine.RecognizeAsync($bmp))).GetAwaiter().GetResult()}finally{$bmp.Dispose()}
@@ -105,6 +117,7 @@ while($test -or [Subs]::IsWindow($h)){
  if($mask -eq 3 -or $mask -eq 2){
   $body=Read-TextBand ([Subs]::Body) ([Subs]::W) ([Subs]::H);$calls++
   [Console]::WriteLine("D|$speaker|$body")
+  if($external){$speaker=''}
  }
  if($heartbeat.ElapsedMilliseconds -ge 650 -or $test){
   [Console]::WriteLine("S|$mask|$frames|$calls|$names")
