@@ -5,7 +5,7 @@ import re
 import shutil
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parents[1]
 CONFIG = BASE / "local.json"
 BACKENDS = Path.home() / ".lmstudio/extensions/backends"
 APP = "二游剧情阅读器"

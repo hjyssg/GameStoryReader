@@ -1,4 +1,7 @@
 @echo off
 cd /d "%~dp0"
-start "" pythonw.exe notes.py
-start "" pythonw.exe monitor.pyw
+if exist runtime\pythonw.exe (
+    start "" runtime\pythonw.exe -E -s app\monitor.pyw --start
+) else (
+    start "" pythonw.exe app\monitor.pyw --start
+)

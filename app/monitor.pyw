@@ -5,12 +5,42 @@ from tkinter import messagebox
 import os, time, ctypes as c, tkinter as tk
 from ctypes import wintypes as wt
 from pathlib import Path
-os.chdir(Path(__file__).resolve().parent)
+import sys, msvcrt
+os.chdir(settings.BASE)
 u = c.windll.user32
 u.SetProcessDPIAware()
 cfg = json.loads(Path('games.json').read_text(encoding='utf-8-sig'))
 game = cfg['active']
-if u.FindWindowW(None, settings.APP + ' · ' + game):
+def recording():
+    try:
+        with open("v2.lock", "r+b") as lock:
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            return False
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+def start_recording():
+    if recording():
+        return
+    if not any(u.FindWindowW(None, title) for title in cfg["games"][game]["titles"]):
+        messagebox.showinfo(settings.APP, f"请先打开《{game}》，再点击「开始记录」。")
+        return
+    try:
+        flags = ["-E", "-s"] if sys.flags.no_user_site else []
+        subprocess.Popen([sys.executable, *flags, "app/notes.py"],
+                         cwd=settings.BASE, creationflags=subprocess.CREATE_NO_WINDOW)
+    except OSError as error:
+        messagebox.showerror("启动失败", str(error))
+
+existing = u.FindWindowW(None, settings.APP + ' · ' + game)
+if existing:
+    if u.IsIconic(existing):
+        u.ShowWindow(existing, 9)
+    u.SetForegroundWindow(existing)
+    if "--start" in sys.argv:
+        start_recording()
     raise SystemExit
 root = tk.Tk()
 root.withdraw()
@@ -39,6 +69,18 @@ tk.Label(head, text=settings.APP, bg=bg, fg=white, font=('Microsoft YaHei UI', 1
 def show_settings():
     preferences.show(root, game, cfg['games'][game], runtime, ocr_status)
 tk.Button(head, text='设置', bg='#24374b', fg=white, relief='flat', cursor='hand2', padx=12, command=show_settings).pack(side='right')
+def toggle_recording():
+    if recording():
+        try:
+            Path("stop.flag").touch()
+        except OSError as error:
+            messagebox.showerror("停止失败", str(error), parent=root)
+    else:
+        start_recording()
+
+control = tk.Button(head, command=toggle_recording, relief="flat", cursor="hand2",
+                    font=("Microsoft YaHei UI", 9), padx=8)
+control.pack(side="right", padx=6)
 engine_line = label('', 9, muted)
 engine_line.config(textvariable=ocr_status)
 engine_line.pack(fill='x', padx=16, pady=(0, 6))
@@ -109,6 +151,11 @@ def tail(p):
 
 def refresh():
     global prev, rows
+    running = recording()
+    stopping = running and Path("stop.flag").exists()
+    control.configure(text="停止中…" if stopping else "停止记录" if running else "开始记录",
+                      state="disabled" if stopping else "normal",
+                      bg="#53343b" if running else green, fg=white if running else bg)
     try:
         d = json.loads(status.read_text(encoding='utf8'))
         now = status.stat().st_mtime
@@ -134,7 +181,7 @@ def refresh():
         foot.config(text=f"检测 {d['frames']} 帧   正文识别 {d['calls']} 次   人名 {d['names']} 次")
         info.config(text=f"本地模型 · {d['model']}     已记 {d['count']} 条     " + time.strftime('%H:%M:%S', time.localtime(now)))
         a, b = [Path(d['prefix'] + '_' + k + '.txt') for k in ['对白', '大白话']]
-        key = (enabled.get(),) + tuple((p.stat().st_size if p.exists() else 0 for p in (a, b)))
+        key = (d['prefix'], enabled.get()) + tuple((p.stat().st_size if p.exists() else 0 for p in (a, b)))
         if key != prev:
             lines = tail(a)
             simple = {x[:12]: x.split('：', 1)[-1] for x in tail(b)}
@@ -157,6 +204,10 @@ def refresh():
             prev = key
     except (OSError, ValueError, KeyError):
         state.config(text='●  已停止' if Path('stop.flag').exists() else '●  等待启动记录', fg=muted)
+    if not running:
+        state.config(text="●  已停止，点击「开始记录」继续", fg=muted)
+    elif stopping:
+        state.config(text="●  正在停止记录", fg=muted)
     root.after(500, refresh)
 refresh()
 root.update_idletasks()
@@ -167,4 +218,6 @@ root.deiconify()
 root.update()
 u.SetWindowLongW(hwnd, -20, style)
 root.after(200, lambda: box.see('end'))
+if "--start" in sys.argv:
+    root.after(100, start_recording)
 root.mainloop()

@@ -1,0 +1,1 @@
+"""GameStoryReader tests."""

@@ -15,3 +15,7 @@ local.json
 .env*
 .vscode/
 .idea/
+
+/runtime/
+/dist/
+/build/

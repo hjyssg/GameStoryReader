@@ -4,7 +4,13 @@
 
 **目前实测《原神》简体中文窗口模式。** 仓库只有这一套游戏配置。其他游戏需要针对字幕位置、字体颜色和人名样式单独调试。
 
-## 三步开始记录
+## 开始记录
+
+**已经打包的版本** · 先打开游戏，再双击 **二游剧情阅读器.exe**。看到「停止记录」说明采集已经启动，切回游戏即可。若先打开了阅读器，等游戏窗口出现后点击「开始记录」。关闭面板仍会后台运行，想结束时点击「停止记录」。
+
+请保留 EXE 旁边的 `runtime/`、`app/`、`games.json` 和 `capture.ps1`。可以给 EXE 创建桌面快捷方式。打包版已包含 Python 和 OCR 依赖，仍需 Windows PowerShell 5.1 和相应的 OCR 语言功能或本地模型。
+
+### 从 GitHub 下载源码后运行
 
 1. 准备 Windows 10/11、Windows PowerShell 5.1 和带 Tkinter 的 Python 3.10 或更新版本。安装 Python 时将它加入 PATH，确保可以运行 `pythonw.exe`。默认模式的 Python 部分只用标准库。
 2. 确认系统装有简体中文 OCR 语言功能。下载仓库并解压到可写目录，打开游戏，再双击 **Start.cmd**。
@@ -15,8 +21,8 @@
 | 操作 | 效果 |
 | --- | --- |
 | Start.cmd | 启动记录和阅读面板，已有记录进程时避免重复采集 |
-| Monitor.cmd | 重新打开面板。关闭面板后后台仍会记录 |
-| Stop.cmd | 停止记录并关闭本程序启动的模型服务 |
+| tools/Monitor.cmd | 重新打开面板。关闭面板后后台仍会记录 |
+| tools/Stop.cmd | 停止记录并关闭本程序启动的模型服务 |
 | 窗口置顶 | 让面板保持可见，请把它放在字幕区域之外 |
 | 设置 | 查看识别引擎、采样间隔、改写模型文件和运行状态 |
 
@@ -50,10 +56,10 @@
 | PP-OCRv5 Mobile | 可选中文识别模型 |
 | PP-OCRv6 Small | 可选中文识别模型，建议对照常见错字实测 |
 
-启用 PP-OCR 之前，请用运行阅读器的 Python 安装依赖。
+使用源码版启用 PP-OCR 之前，请用运行阅读器的 Python 安装依赖。
 
 ~~~powershell
-python -m pip install -r requirements-ocr.txt
+python -m pip install -r tools/requirements-ocr.txt
 ~~~
 
 阅读器只读取本机模型。默认查找 Windows Program Files 下的 `BetterGI/Assets/Model/PaddleOCR/Rec`。如果安装在其他位置，在设置里选择 Rec 文件夹，或选择包含相匹配的 `slim.onnx` 和 `inference.yml` 的单个中文识别模型目录。请使用可信来源的模型。仓库不包含 BetterGI 程序、模型或字典。
@@ -92,6 +98,19 @@ PP-OCR 推理比系统 OCR 更耗 CPU，快速跳剧情时可能漏句。引擎�
 | aliases / fix / exclude | 人名纠错、正文替换、排除规则 |
 
 坐标以客户区底边对齐的参考矩形为基准。参考高取客户区高度和客户区宽度除以 `referenceAspect` 的较小值。参考宽取客户区宽度和参考高乘以 1.78 的较小值。上下沿从该矩形顶部向下计算。
+
+## 项目结构与打包
+
+`app/` 放阅读面板和记录逻辑，`tools/` 放启动器源码、构建脚本和辅助命令，`tests/` 放测试。游戏适配参数在根目录的 `games.json`，本机生成的 `runtime/`、EXE 和日志不提交到 Git。
+
+在 64 位 Windows 上使用 python.org 的标准 CPython 安装（含 Tkinter）和 .NET Framework 4.x 的 C# 编译器。在项目根目录运行以下命令。
+
+~~~powershell
+python -m pip install -r tools/requirements-ocr.txt
+python tools/build.py
+~~~
+
+构建会在根目录生成 EXE 和独立的 runtime 目录。重新打包前先退出程序，并把旧 runtime 移出项目。仅更新应用源码时无需重新打包。
 
 ## 测试
 
