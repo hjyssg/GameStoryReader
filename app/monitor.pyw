@@ -1,4 +1,4 @@
-import paddle_rec
+import paddle_rec, subtitle
 import settings, preferences
 import json, subprocess
 from tkinter import messagebox
@@ -8,7 +8,10 @@ from pathlib import Path
 import sys, msvcrt
 os.chdir(settings.BASE)
 u = c.windll.user32
-u.SetProcessDPIAware()
+try:
+    u.SetThreadDpiAwarenessContext(-4)
+except AttributeError:
+    u.SetProcessDPIAware()
 cfg = json.loads(Path('games.json').read_text(encoding='utf-8-sig'))
 game = cfg['active']
 def recording():
@@ -44,6 +47,7 @@ if existing:
     raise SystemExit
 root = tk.Tk()
 root.withdraw()
+root.iconbitmap(default=str(settings.BASE / 'app/reader.ico'))
 root.title(settings.APP + ' · ' + game)
 bg = '#101925'
 muted = '#a2b5c8'
@@ -139,6 +143,8 @@ box.tag_configure('simple', foreground='#83e3c2', spacing3=10)
 status = Path('state.json')
 prev = None
 rows = []
+simple = {}
+overlay = subtitle.Subtitle(root, cfg["games"][game])
 
 def tail(p):
     if not p.exists():
@@ -149,8 +155,19 @@ def tail(p):
             f.readline()
         return f.read().decode('utf-8-sig', errors='replace').splitlines()[-90:]
 
+def game_size():
+    # Use physical client pixels, the same coordinate space as capture.ps1.
+    rect = wt.RECT()
+    for title in cfg['games'][game]['titles']:
+        handle = u.FindWindowW(None, title)
+        if handle and not u.IsIconic(handle) and u.GetClientRect(handle, c.byref(rect)):
+            return f"{rect.right}×{rect.bottom}   "
+    return ""
+
+
 def refresh():
-    global prev, rows
+    global prev, rows, simple
+    caption = ""
     running = recording()
     stopping = running and Path("stop.flag").exists()
     control.configure(text="停止中…" if stopping else "停止记录" if running else "开始记录",
@@ -178,7 +195,7 @@ def refresh():
         loaded = d.get('model_file', '')
         runtime.set('未运行' if time.time() - now > 5 or Path('stop.flag').exists() else d['model'] + ('  ·  ' + loaded if loaded else ''))
         enabled.set(not off.exists() and bool(settings.read()['model']))
-        foot.config(text=f"检测 {d['frames']} 帧   正文识别 {d['calls']} 次   人名 {d['names']} 次")
+        foot.config(text=f"{game_size()}检测 {d['frames']} 帧   正文 {d['calls']} 次   人名 {d['names']} 次")
         info.config(text=f"本地模型 · {d['model']}     已记 {d['count']} 条     " + time.strftime('%H:%M:%S', time.localtime(now)))
         a, b = [Path(d['prefix'] + '_' + k + '.txt') for k in ['对白', '大白话']]
         key = (d['prefix'], enabled.get()) + tuple((p.stat().st_size if p.exists() else 0 for p in (a, b)))
@@ -202,16 +219,19 @@ def refresh():
                 box.yview_moveto(pos)
             rows = lines
             prev = key
+        if running and not stopping and enabled.get() and rows and time.time() - now < 3:
+            caption = subtitle.current(d, rows[-1][:12], simple)
     except (OSError, ValueError, KeyError):
         state.config(text='●  已停止' if Path('stop.flag').exists() else '●  等待启动记录', fg=muted)
     if not running:
         state.config(text="●  已停止，点击「开始记录」继续", fg=muted)
     elif stopping:
         state.config(text="●  正在停止记录", fg=muted)
-    root.after(500, refresh)
+    overlay.text = caption
+    root.after(250 if enabled.get() else 500, refresh)
 refresh()
 root.update_idletasks()
-hwnd = u.GetParent(root.winfo_id())
+hwnd = subtitle.protect(root)
 style = u.GetWindowLongW(hwnd, -20)
 u.SetWindowLongW(hwnd, -20, style | 134217728)
 root.deiconify()

@@ -3,3 +3,4 @@
 打包版已含 Python，源码版需 Python 3.10+。系统需 Windows PowerShell 5.1、Windows 简体中文 OCR。在设置中可选择本地 GGUF 模型和 llama-server.exe，不配置仍可记录。模型仅绑定 127.0.0.1:18973。若游戏卡顿，取消勾选“翻译成大白话”释放显存。
 添加游戏时复制 games.json 里 games 下的原神对象，以新游戏名作键，修改 active 和 titles（准确窗口标题）。停止后重新启动。只在所选游戏处于前台时读取屏幕，请勿遮挡字幕。
 以客户区底边为基准，参考高 H=min(客户高,客户宽/referenceAspect)，参考宽 W=min(客户宽,1.78H)。截取水平居中宽度 width*W，纵坐标从底边向上 (1-top)*H 到 (1-bottom)*H。nameEnd 为人名和正文分界，nameWidth 是名字占截取宽度的比例。gold 为人名红绿通道下限和蓝通道上限，white 为正文 RGB 各通道下限。requireName 为 true 时过滤无名字的画面，也会漏无名旁白。aliases 为角色名纠错，fix 为正文替换，exclude 为排除正则。intervalMs 为每轮休眠毫秒，changeRatio 越大对小幅变化越不敏感。当前仅原神实测，其他布局需要看样本再调。
+勾选“翻译成大白话”并保持面板打开，改写会显示在游戏台词下方。建议使用 1280×720 或更大的窗口。部分截图和录屏可能不显示阅读器。

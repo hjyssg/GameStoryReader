@@ -188,6 +188,7 @@ def run():
     capture = threading.Thread(target=reader, daemon=True)
     capture.start()
     pending = None
+    live_id = previous_id = ''
     previous = None
     context = ''
     stamp = 0
@@ -196,7 +197,7 @@ def run():
     prevtime = 0
 
     def flush():
-        nonlocal pending, previous, context, count, prevtime
+        nonlocal pending, previous, context, count, prevtime, previous_id, live_id
         if not pending:
             return
         t, name, s = pending
@@ -204,8 +205,10 @@ def run():
         if len(s) <= 4 and time.monotonic() - stamp < 0.32 and (s[-1] not in '。！？?!'):
             return
         if previous == (name, s) and time.monotonic() - prevtime < 3:
+            live_id = previous_id
             return
         log('对白', f'{t} [{game}] {name}：{s}')
+        previous_id = t
         previous = (name, s)
         prevtime = time.monotonic()
         count += 1
@@ -227,7 +230,9 @@ def run():
                 break
             if line.startswith('S|'):
                 _, mask, frames, calls, names, ocr, fallback = line.split('|')
-                obj = dict(ocr=ocr, ocr_fallback=fallback=="1", game=game, prefix=str(prefix), mask=int(mask), frames=int(frames), calls=int(calls), names=int(names), model=model, model_file=current_model, count=count)
+                if int(mask) == 0:
+                    live_id = ''
+                obj = dict(live_id=live_id, ocr=ocr, ocr_fallback=fallback=="1", game=game, prefix=str(prefix), mask=int(mask), frames=int(frames), calls=int(calls), names=int(names), model=model, model_file=current_model, count=count)
                 tmp = Path('state.tmp')
                 tmp.write_text(json.dumps(obj), encoding='utf8')
                 try:
@@ -238,6 +243,7 @@ def run():
                 _, n, s = line.split('|', 2)
                 pair = clean(n, s)
                 if not pair:
+                    live_id = ''
                     continue
                 n, s = pair
                 t = datetime.datetime.now().strftime('%H:%M:%S.%f')[:-3]
@@ -249,6 +255,9 @@ def run():
                     continue
                 else:
                     flush()
+                if previous == (n, s) and time.monotonic() - prevtime < 3:
+                    t = previous_id
+                live_id = t
                 pending = (t, n, s)
                 stamp = time.monotonic()
             if pending and time.monotonic() - stamp > 0.43:

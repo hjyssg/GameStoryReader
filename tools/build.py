@@ -34,6 +34,7 @@ subprocess.run([stage / "python.exe", "-I", "-c",
                 "import tkinter, numpy, onnxruntime, yaml, PIL.Image; tkinter.Tk().destroy()"], check=True)
 exe = "二游剧情阅读器.exe"
 subprocess.run([compiler, "/nologo", "/target:winexe", "/reference:System.Windows.Forms.dll",
+                "/win32icon:" + str(root / "app/reader.ico"),
                 "/out:" + str(stage.parent / exe), root / "tools/Launcher.cs"], check=True)
 stage.rename(dest)
 (stage.parent / exe).replace(root / exe)
